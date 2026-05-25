@@ -2,7 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { 
   Camera, Crown, Zap, AlertTriangle, Check, X, Users, QrCode, 
   Wifi, WifiOff, Copy, RotateCcw, Gamepad2, Sparkles, HelpCircle, 
-  User, Send, RefreshCw, Layers, ShieldCheck, Eye, EyeOff
+  User, Send, RefreshCw, Layers, ShieldCheck, Eye, EyeOff, Trophy,
+  Play, Volume2, Settings, ArrowLeft, Image as ImageIcon
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import Peer from 'peerjs';
@@ -21,7 +22,7 @@ const RANDOM_TARGETS = [
   },
   { 
     name: "كوب أو فنجان قهوة", 
-    realHint: "وعاء ذو يد يُستخدم لشرب السوائل الساخنة مثل الشاي أو القهوة.",
+    realHint: "وعاء ذو يد يُسخدم لشرب السوائل الساخنة مثل الشاي أو القهوة.",
     fakeHints: ["يطير إذا رميته في الهواء", "مصنوع من الورق المقوى فقط", "يوجد دائماً تحت الكنبة"]
   },
   { 
@@ -52,25 +53,25 @@ const EMOJI_TARGETS = [
 
 export default function App() {
   // --- Game Settings & Core State ---
-  const [playMode, setPlayMode] = useState(null); // 'online' (multi-device) or 'simulator' (three screens on one device)
+  const [playMode, setPlayMode] = useState(null); // 'online' or 'simulator'
   const [playerName, setPlayerName] = useState('');
   const [playerRole, setPlayerRole] = useState(null); // 'hider', 'seeker1', 'seeker2'
   const [roomCode, setRoomCode] = useState('');
   const [joinedRoomCode, setJoinedRoomCode] = useState('');
   const [isHost, setIsHost] = useState(false);
-  const [connectedPlayers, setConnectedPlayers] = useState([]); // List of connected peers
+  const [connectedPlayers, setConnectedPlayers] = useState([]); 
   
   // PeerJS refs & state
   const [peerId, setPeerId] = useState('');
   const [peerError, setPeerError] = useState(null);
-  const [connectionStatus, setConnectionStatus] = useState('disconnected'); // 'disconnected', 'connecting', 'connected'
+  const [connectionStatus, setConnectionStatus] = useState('disconnected'); 
   const peerRef = useRef(null);
-  const connectionsRef = useRef({}); // Store active DataConnections
+  const connectionsRef = useRef({}); 
 
-  // --- Real-time Game Sync State (For both Multi-Device and Simulator) ---
+  // --- Real-time Game Sync State ---
   const [gameState, setGameState] = useState({
-    status: 'lobby', // 'lobby', 'setup_challenge', 'searching', 'reviewing', 'game_over'
-    currentGameType: 'classic', // 'classic', 'speed', 'emoji', 'mimic'
+    status: 'lobby', 
+    currentGameType: 'classic', 
     hiderName: '',
     seeker1Name: '',
     seeker2Name: '',
@@ -78,28 +79,25 @@ export default function App() {
     seeker2Points: 0,
     currentTarget: '',
     realHint: '',
-    fakeHints: [], // Array of fake clues
-    revealedHints: [], // Hints currently shown to seekers
-    activeDecoy: null, // If a fake hint trap is currently triggered on seeker screen
-    seeker1Photo: null, // Submitted base64 photo
+    fakeHints: [], 
+    revealedHints: [], 
+    activeDecoy: null, 
+    seeker1Photo: null, 
     seeker2Photo: null,
     seeker1Submitted: false,
     seeker2Submitted: false,
-    winner: '', // Overall game winner
-    roundWinner: '', // Winner of the current round
+    winner: '', 
+    roundWinner: '', 
   });
 
-  // --- Simulator Mode Special State (Stores state for all 3 panels locally) ---
-  // In simulator mode, we render 3 separate phone screens inside a grid.
-  // We manage their UI views and actions via a centralized local state.
-  const [simActiveTab, setSimActiveTab] = useState('hider'); // Which screen to highlight on mobile simulator
+  // --- Simulator Mode Special State ---
+  const [simActiveTab, setSimActiveTab] = useState('hider'); 
 
   // --- UI Interactive State ---
   const [inputTarget, setInputTarget] = useState('');
   const [inputRealHint, setInputRealHint] = useState('');
   const [inputFakeClue1, setInputFakeClue1] = useState('');
   const [inputFakeClue2, setInputFakeClue2] = useState('');
-  const [customPhotoInput, setCustomPhotoInput] = useState(null);
   
   // Camera state
   const [cameraActive, setCameraActive] = useState(false);
@@ -107,11 +105,11 @@ export default function App() {
   const canvasRef = useRef(null);
   const [takenPhoto, setTakenPhoto] = useState(null);
 
-  // Sound/Alert vibration trigger
+  // Shake & flash feedback
   const [triggerShake, setTriggerShake] = useState(false);
   const [triggerRedFlash, setTriggerRedFlash] = useState(false);
 
-  // Trigger sound effect mock
+  // Sound effect helper
   const playSound = (type) => {
     try {
       const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -121,76 +119,66 @@ export default function App() {
       gainNode.connect(audioCtx.destination);
 
       if (type === 'decoy') {
-        // High to low buzzer sound
         oscillator.type = 'sawtooth';
-        oscillator.frequency.setValueAtTime(300, audioCtx.currentTime);
-        oscillator.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.5);
-        gainNode.gain.setValueAtTime(0.15, audioCtx.currentTime);
-        gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
+        oscillator.frequency.setValueAtTime(320, audioCtx.currentTime);
+        oscillator.frequency.exponentialRampToValueAtTime(80, audioCtx.currentTime + 0.6);
+        gainNode.gain.setValueAtTime(0.2, audioCtx.currentTime);
+        gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.6);
         oscillator.start();
-        oscillator.stop(audioCtx.currentTime + 0.5);
+        oscillator.stop(audioCtx.currentTime + 0.6);
       } else if (type === 'point') {
-        // Level up ding
         oscillator.type = 'sine';
-        oscillator.frequency.setValueAtTime(523.25, audioCtx.currentTime); // C5
-        oscillator.frequency.setValueAtTime(659.25, audioCtx.currentTime + 0.15); // E5
-        oscillator.frequency.setValueAtTime(783.99, audioCtx.currentTime + 0.3); // G5
-        gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+        oscillator.frequency.setValueAtTime(587.33, audioCtx.currentTime); // D5
+        oscillator.frequency.setValueAtTime(698.46, audioCtx.currentTime + 0.15); // F5
+        oscillator.frequency.setValueAtTime(880.00, audioCtx.currentTime + 0.3); // A5
+        gainNode.gain.setValueAtTime(0.12, audioCtx.currentTime);
         gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.6);
         oscillator.start();
         oscillator.stop(audioCtx.currentTime + 0.6);
       } else if (type === 'click') {
         oscillator.type = 'sine';
-        oscillator.frequency.setValueAtTime(800, audioCtx.currentTime);
-        gainNode.gain.setValueAtTime(0.05, audioCtx.currentTime);
-        gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+        oscillator.frequency.setValueAtTime(950, audioCtx.currentTime);
+        gainNode.gain.setValueAtTime(0.06, audioCtx.currentTime);
+        gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.08);
         oscillator.start();
-        oscillator.stop(audioCtx.currentTime + 0.1);
+        oscillator.stop(audioCtx.currentTime + 0.08);
       }
     } catch (e) {
-      console.log("Audio not allowed yet or unsupported");
+      console.log("Audio contexts blocked or unsupported.");
     }
   };
 
-  // --- Initializing P2P (PeerJS) ---
+  // --- Initializing PeerJS ---
   const initPeer = (customId = null) => {
     setConnectionStatus('connecting');
     setPeerError(null);
 
-    // Generate random 4-digit code if customId is not provided
     const cleanId = customId || `laqta-${Math.floor(1000 + Math.random() * 9000)}`;
-    
-    // We initialize PeerJS with public cloud server
-    const peer = new Peer(cleanId, {
-      debug: 1
-    });
+    const peer = new Peer(cleanId, { debug: 1 });
 
     peer.on('open', (id) => {
       setPeerId(id);
       setRoomCode(id);
       setConnectionStatus('connected');
-      console.log('Peer connected with ID:', id);
+      console.log('Host Peer open with ID:', id);
     });
 
     peer.on('error', (err) => {
-      console.error('PeerJS error:', err);
+      console.error('Peer error:', err);
       setPeerError(err.type || err.message);
       setConnectionStatus('disconnected');
     });
 
     peer.on('connection', (conn) => {
-      // Host receives client connection
-      console.log('Incoming connection from:', conn.peer);
+      console.log('Connection from client:', conn.peer);
       
       conn.on('open', () => {
         connectionsRef.current[conn.peer] = conn;
         
-        // Listen for data
         conn.on('data', (data) => {
           handleIncomingData(data, conn.peer);
         });
 
-        // Add player to room list
         setConnectedPlayers(prev => {
           const list = [...prev];
           if (!list.find(p => p.peerId === conn.peer)) {
@@ -199,12 +187,11 @@ export default function App() {
           return list;
         });
 
-        // Send current game state
         conn.send({ type: 'SYNC_STATE', state: gameState });
       });
 
       conn.on('close', () => {
-        console.log('Connection closed:', conn.peer);
+        console.log('Peer disconnected:', conn.peer);
         delete connectionsRef.current[conn.peer];
         setConnectedPlayers(prev => prev.filter(p => p.peerId !== conn.peer));
       });
@@ -213,7 +200,7 @@ export default function App() {
     peerRef.current = peer;
   };
 
-  // --- Joining P2P Room ---
+  // --- Join PeerJS Room ---
   const joinRoom = (targetCode) => {
     if (!targetCode) return;
     setConnectionStatus('connecting');
@@ -224,9 +211,6 @@ export default function App() {
 
     peer.on('open', (id) => {
       setPeerId(id);
-      console.log('Client Peer initialized:', id);
-
-      // Connect to the host
       const conn = peer.connect(targetCode);
       
       conn.on('open', () => {
@@ -234,11 +218,10 @@ export default function App() {
         setConnectionStatus('connected');
         console.log('Connected to host:', targetCode);
 
-        // Identify ourselves
         conn.send({ 
           type: 'IDENTIFY', 
           name: playerName || 'لاعب غامض', 
-          preferredRole: playerRole // 'seeker1' or 'seeker2'
+          preferredRole: playerRole 
         });
       });
 
@@ -247,15 +230,15 @@ export default function App() {
       });
 
       conn.on('close', () => {
-        console.log('Connection to host closed');
+        console.log('Closed connection');
         setConnectionStatus('disconnected');
-        alert('انقطع الاتصال بالغرفة!');
+        alert('انقطع الاتصال بـ المُخبئ الرئيسي!');
         setPlayMode(null);
       });
     });
 
     peer.on('error', (err) => {
-      console.error('Client PeerJS error:', err);
+      console.error('Client error:', err);
       setPeerError(err.type || err.message);
       setConnectionStatus('disconnected');
     });
@@ -263,12 +246,11 @@ export default function App() {
     peerRef.current = peer;
   };
 
-  // --- Broadcast State to all peers (Only host calls this) ---
+  // --- Broadcast Game State ---
   const broadcastState = (newState) => {
     const updatedState = { ...gameState, ...newState };
     setGameState(updatedState);
 
-    // Send to all connected clients
     Object.values(connectionsRef.current).forEach(conn => {
       if (conn.open) {
         conn.send({ type: 'SYNC_STATE', state: updatedState });
@@ -276,7 +258,7 @@ export default function App() {
     });
   };
 
-  // --- Send message to host (Only client calls this) ---
+  // --- Send Message to Host ---
   const sendToHost = (data) => {
     const hostConn = Object.values(connectionsRef.current)[0];
     if (hostConn && hostConn.open) {
@@ -284,17 +266,14 @@ export default function App() {
     }
   };
 
-  // --- Handle Real-time Networking Data ---
+  // --- Handle Socket Packets ---
   const handleIncomingData = (data, senderPeerId) => {
-    console.log('Received message:', data.type, 'from:', senderPeerId);
-
     switch (data.type) {
       case 'SYNC_STATE':
         setGameState(data.state);
         break;
         
       case 'IDENTIFY':
-        // Host side: Update connected players details
         setConnectedPlayers(prev => {
           let assignedRole = data.preferredRole;
           const currentHider = prev.find(p => p.role === 'hider');
@@ -306,7 +285,6 @@ export default function App() {
             else if (!currentS2) assignedRole = 'seeker2';
             else assignedRole = 'spectator';
           } else {
-            // Check if role is taken, if so, reassign
             if (assignedRole === 'seeker1' && currentS1) assignedRole = 'seeker2';
             else if (assignedRole === 'seeker2' && currentS2) assignedRole = 'seeker1';
           }
@@ -318,12 +296,10 @@ export default function App() {
             return p;
           });
 
-          // Sync player names to game state
           const hiderName = isHost ? (playerName || 'المُخبئ') : (newList.find(p => p.role === 'hider')?.name || '');
           const seeker1Obj = newList.find(p => p.role === 'seeker1');
           const seeker2Obj = newList.find(p => p.role === 'seeker2');
 
-          // Broadcast state with new names
           setTimeout(() => {
             broadcastState({
               hiderName: hiderName,
@@ -337,12 +313,11 @@ export default function App() {
         break;
 
       case 'SUBMIT_PHOTO':
-        // Host side: Seeker has submitted a photo
         if (data.seeker === 'seeker1') {
           broadcastState({
             seeker1Photo: data.photo,
             seeker1Submitted: true,
-            status: 'reviewing' // Trigger review mode
+            status: 'reviewing' 
           });
         } else if (data.seeker === 'seeker2') {
           broadcastState({
@@ -355,16 +330,11 @@ export default function App() {
         break;
 
       case 'TRIGGER_SHAKE':
-        // Client side: Decoy trap activated!
         setTriggerShake(true);
         setTriggerRedFlash(true);
         playSound('decoy');
-        setTimeout(() => {
-          setTriggerShake(false);
-        }, 800);
-        setTimeout(() => {
-          setTriggerRedFlash(false);
-        }, 3000);
+        setTimeout(() => setTriggerShake(false), 800);
+        setTimeout(() => setTriggerRedFlash(false), 3000);
         break;
 
       default:
@@ -372,7 +342,7 @@ export default function App() {
     }
   };
 
-  // --- Clean up Peer connections on unmount ---
+  // --- Clean up PeerJS on unmount ---
   useEffect(() => {
     return () => {
       if (peerRef.current) {
@@ -381,22 +351,22 @@ export default function App() {
     };
   }, []);
 
-  // --- Camera Access Logic ---
+  // --- Smart Camera Controls ---
   const startCamera = async () => {
     playSound('click');
     setCameraActive(true);
     setTakenPhoto(null);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ 
-        video: { facingMode: 'environment' }, // Rear camera by default
+        video: { facingMode: 'environment' }, 
         audio: false 
       });
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
       }
     } catch (err) {
-      console.error("Error accessing camera:", err);
-      alert("تعذر تشغيل الكاميرا الحقيقية. يمكنك استخدام الكاميرا الافتراضية الذكية للمحاكاة!");
+      console.error("Camera access blocked:", err);
+      alert("لم نتمكن من الوصول لكاميرا الجوال، تم تفعيل خيار التقاط الصورة الافتراضية الذكية للمحاكاة لتتمكن من اللعب بسلاسة!");
     }
   };
 
@@ -416,8 +386,6 @@ export default function App() {
       
       canvas.width = video.videoWidth || 640;
       canvas.height = video.videoHeight || 480;
-      
-      // Mirror if front camera, but environment facing is not mirrored
       context.drawImage(video, 0, 0, canvas.width, canvas.height);
       
       const dataUrl = canvas.toDataURL('image/jpeg');
@@ -425,34 +393,27 @@ export default function App() {
       stopCamera();
       playSound('click');
     } else {
-      // Fake camera fallback
       triggerSimulatedPhoto();
     }
   };
 
-  // Generate a mock photo if camera is unavailable or for testing
   const triggerSimulatedPhoto = () => {
-    // We draw a beautiful mock image using HTML5 Canvas representing the target
     const canvas = document.createElement('canvas');
     canvas.width = 400;
     canvas.height = 300;
     const ctx = canvas.getContext('2d');
 
-    // Draw background
+    // Drawing a stunning futuristic mockup card
     ctx.fillStyle = '#06070E';
     ctx.fillRect(0, 0, 400, 300);
 
-    // Draw colorful neon frame
+    // Glowing cyan frame
     ctx.strokeStyle = '#00F5D4';
-    ctx.lineWidth = 8;
+    ctx.lineWidth = 10;
     ctx.strokeRect(10, 10, 380, 280);
 
-    // Draw target indicator
-    ctx.fillStyle = 'rgba(0, 245, 212, 0.15)';
-    ctx.fillRect(20, 20, 360, 260);
-
-    // Draw camera viewfinder grid
-    ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+    // Dynamic grid overlay
+    ctx.strokeStyle = 'rgba(0, 245, 212, 0.15)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(133, 20); ctx.lineTo(133, 280);
@@ -461,20 +422,20 @@ export default function App() {
     ctx.moveTo(20, 200); ctx.lineTo(380, 200);
     ctx.stroke();
 
-    // Draw target name in the middle
+    // Mock object text
     ctx.fillStyle = '#FFB300';
     ctx.font = 'bold 24px Cairo, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText("📸 لقطة تأكيد: " + (gameState.currentTarget || "الشيء المخفي"), 200, 130);
+    ctx.fillText("📸 لقطة: " + (gameState.currentTarget || "الشيء المستهدف"), 200, 130);
     
     ctx.fillStyle = '#00F5D4';
     ctx.font = '16px Cairo, sans-serif';
-    ctx.fillText("تم التقاطها بنجاح!", 200, 170);
+    ctx.fillText("تم التحقق من الصورة بنجاح!", 200, 175);
 
-    ctx.fillStyle = '#F8F9FA';
-    ctx.font = '12px Cairo, sans-serif';
-    ctx.fillText("رقم المعرّف: " + Math.floor(100000 + Math.random() * 900000), 200, 210);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+    ctx.font = '11px monospace';
+    ctx.fillText("DEC-TRAP-ID: " + Math.floor(100000 + Math.random() * 900000), 200, 220);
 
     const base64Photo = canvas.toDataURL('image/jpeg');
     setTakenPhoto(base64Photo);
@@ -482,20 +443,19 @@ export default function App() {
     playSound('click');
   };
 
-  // --- Game Flow Actions (Core logic supporting local simulation + real WebRTC) ---
+  // --- Lobby & Game flow triggers ---
 
   const handleStartLobby = (mode) => {
     playSound('click');
     setPlayMode(mode);
 
     if (mode === 'simulator') {
-      // In simulator, we pre-fill beautiful default names
       setGameState({
         status: 'lobby',
         currentGameType: 'classic',
-        hiderName: 'حمد (المُخبئ)',
-        seeker1Name: 'فيصل (الباحث 1)',
-        seeker2Name: 'خالد (الباحث 2)',
+        hiderName: 'حمد (المُخبئ) 🎭',
+        seeker1Name: 'فيصل (الباحث 1) 🔍',
+        seeker2Name: 'خالد (الباحث 2) 🔍',
         seeker1Points: 0,
         seeker2Points: 0,
         currentTarget: '',
@@ -511,12 +471,11 @@ export default function App() {
         roundWinner: '',
       });
     } else {
-      // Online multi-device mode
       if (isHost) {
         initPeer();
         setGameState(prev => ({
           ...prev,
-          hiderName: playerName || 'حمد (المُخبئ)'
+          hiderName: playerName || 'حمد 🎭'
         }));
       } else {
         joinRoom(joinedRoomCode);
@@ -524,65 +483,51 @@ export default function App() {
     }
   };
 
-  // Start the actual game from lobby
   const startGame = () => {
     playSound('click');
+    const freshStart = {
+      status: 'setup_challenge',
+      seeker1Points: 0,
+      seeker2Points: 0,
+      winner: ''
+    };
+
     if (playMode === 'simulator') {
-      setGameState(prev => ({
-        ...prev,
-        status: 'setup_challenge',
-        seeker1Points: 0,
-        seeker2Points: 0,
-        winner: ''
-      }));
+      setGameState(prev => ({ ...prev, ...freshStart }));
     } else {
-      // Host starts game
-      broadcastState({
-        status: 'setup_challenge',
-        seeker1Points: 0,
-        seeker2Points: 0,
-        winner: ''
-      });
+      broadcastState(freshStart);
     }
   };
 
-  // Change active game type
   const selectGameType = (type) => {
     playSound('click');
+    const update = {
+      currentGameType: type,
+      currentTarget: '',
+      realHint: '',
+      fakeHints: []
+    };
+
     if (playMode === 'simulator') {
-      setGameState(prev => ({
-        ...prev,
-        currentGameType: type,
-        // Reset inputs
-        currentTarget: '',
-        realHint: '',
-        fakeHints: []
-      }));
+      setGameState(prev => ({ ...prev, ...update }));
     } else {
-      broadcastState({
-        currentGameType: type,
-        currentTarget: '',
-        realHint: '',
-        fakeHints: []
-      });
+      broadcastState(update);
     }
 
-    // Reset temporary state fields
     setInputTarget('');
     setInputRealHint('');
     setInputFakeClue1('');
     setInputFakeClue2('');
   };
 
-  // Auto fill randomly for testing or quick play
   const fillRandomChallenge = () => {
     playSound('click');
     if (gameState.currentGameType === 'emoji') {
       const item = EMOJI_TARGETS[Math.floor(Math.random() * EMOJI_TARGETS.length)];
       setInputTarget(item.emoji + " " + item.name);
       setInputRealHint(item.realHint);
-      setInputFakeClue1(item.fakeHints[0] || 'تلميح كاذب تلقائي 1');
-      setInputFakeClue2(item.fakeHints[1] || 'تلميح كاذب تلقائي 2');
+      setInputFakeClue1(item.fakeHints[0] || 'تحت الطاولة الخشبية');
+      setInputFakeClue2(item.fakeHints[1] || 'معلق عند المروحة');
     } else {
       const item = RANDOM_TARGETS[Math.floor(Math.random() * RANDOM_TARGETS.length)];
       setInputTarget(item.name);
@@ -592,10 +537,9 @@ export default function App() {
     }
   };
 
-  // Submit challenge (from Hider to Seekers)
   const submitChallenge = () => {
     if (!inputTarget || !inputRealHint) {
-      alert("الرجاء كتابة الشيء المستهدف والتلميح الحقيقي أولاً!");
+      alert("الرجاء تحديد الهدف وكتابة التلميح الحقيقي أولاً!");
       return;
     }
 
@@ -604,8 +548,6 @@ export default function App() {
     if (inputFakeClue1) fClues.push(inputFakeClue1);
     if (inputFakeClue2) fClues.push(inputFakeClue2);
 
-    // Initial revealed hints only contain the real hint
-    // Fake hints can be triggered later by the Hider!
     const initialRevealed = [
       { text: inputRealHint, isReal: true, id: 'real', timestamp: Date.now() }
     ];
@@ -625,30 +567,24 @@ export default function App() {
     };
 
     if (playMode === 'simulator') {
-      setGameState(prev => ({
-        ...prev,
-        ...challengeState
-      }));
+      setGameState(prev => ({ ...prev, ...challengeState }));
     } else {
       broadcastState(challengeState);
     }
   };
 
-  // Trigger Fake Hint / Decoy Trap
   const triggerFakeHint = (hintIndex) => {
     const fakeText = gameState.fakeHints[hintIndex];
     if (!fakeText) return;
 
     playSound('decoy');
 
-    // Create a new list of revealed hints adding the fake hint
     const updatedRevealed = [
       ...gameState.revealedHints,
       { text: fakeText, isReal: false, id: `fake-${hintIndex}-${Date.now()}`, timestamp: Date.now() }
     ];
 
     if (playMode === 'simulator') {
-      // Visual feedback in simulator
       setTriggerShake(true);
       setTriggerRedFlash(true);
       setTimeout(() => setTriggerShake(false), 800);
@@ -660,18 +596,15 @@ export default function App() {
         activeDecoy: fakeText
       }));
 
-      // Auto hide the active decoy notification after 3 seconds
       setTimeout(() => {
         setGameState(prev => ({ ...prev, activeDecoy: null }));
       }, 3000);
     } else {
-      // Online mode: Host broadcasts new hints + triggers shake on client
       broadcastState({
         revealedHints: updatedRevealed,
         activeDecoy: fakeText
       });
 
-      // Send trigger shake to clients
       Object.values(connectionsRef.current).forEach(conn => {
         if (conn.open) {
           conn.send({ type: 'TRIGGER_SHAKE' });
@@ -684,12 +617,8 @@ export default function App() {
     }
   };
 
-  // Submit Photo (From Seeker 1 or Seeker 2)
   const submitPhoto = (seekerRole, photoData) => {
-    if (!photoData) {
-      alert("الرجاء التقاط صورة للشيء أولاً!");
-      return;
-    }
+    if (!photoData) return;
 
     if (playMode === 'simulator') {
       const update = {};
@@ -701,22 +630,16 @@ export default function App() {
         update.seeker2Submitted = true;
       }
       
-      // Go to review screen immediately
       update.status = 'reviewing';
-      setGameState(prev => ({
-        ...prev,
-        ...update
-      }));
+      setGameState(prev => ({ ...prev, ...update }));
       playSound('point');
     } else {
-      // Online mode: send to host
       sendToHost({
         type: 'SUBMIT_PHOTO',
         seeker: seekerRole,
         photo: photoData
       });
       
-      // Locally show submitted pending
       if (seekerRole === 'seeker1') {
         setGameState(prev => ({ ...prev, seeker1Submitted: true, seeker1Photo: photoData }));
       } else {
@@ -727,12 +650,10 @@ export default function App() {
     setTakenPhoto(null);
   };
 
-  // Review & Approve / Reject photo (Called by Hider)
   const reviewResult = (seekerRole, approved) => {
     playSound('click');
 
     if (!approved) {
-      // Photo rejected, search continues
       const rejectState = {};
       if (seekerRole === 'seeker1') {
         rejectState.seeker1Photo = null;
@@ -742,7 +663,6 @@ export default function App() {
         rejectState.seeker2Submitted = false;
       }
 
-      // If both were submitted and one gets rejected, stay in review if the other is there, or go back to searching
       const isS1Active = seekerRole === 'seeker1' ? false : gameState.seeker1Submitted;
       const isS2Active = seekerRole === 'seeker2' ? false : gameState.seeker2Submitted;
       
@@ -751,30 +671,21 @@ export default function App() {
       }
 
       if (playMode === 'simulator') {
-        setGameState(prev => ({
-          ...prev,
-          ...rejectState
-        }));
+        setGameState(prev => ({ ...prev, ...rejectState }));
       } else {
         broadcastState(rejectState);
       }
-      alert("تم رفض الصورة! يستمر البحث...");
       return;
     }
 
-    // Photo approved! Award point!
     let s1Points = gameState.seeker1Points;
     let s2Points = gameState.seeker2Points;
 
-    if (seekerRole === 'seeker1') {
-      s1Points += 1;
-    } else {
-      s2Points += 1;
-    }
+    if (seekerRole === 'seeker1') s1Points += 1;
+    else s2Points += 1;
 
-    // Check if game over (First to reach 5 points)
     let winner = '';
-    let status = 'setup_challenge'; // Go back to setting up a new challenge
+    let status = 'setup_challenge';
 
     if (s1Points >= 5) {
       winner = gameState.seeker1Name || 'الباحث الأول';
@@ -801,10 +712,7 @@ export default function App() {
     };
 
     if (playMode === 'simulator') {
-      setGameState(prev => ({
-        ...prev,
-        ...scoreUpdate
-      }));
+      setGameState(prev => ({ ...prev, ...scoreUpdate }));
     } else {
       broadcastState(scoreUpdate);
     }
@@ -813,12 +721,9 @@ export default function App() {
     
     if (status === 'game_over') {
       triggerConfetti();
-    } else {
-      alert(`مبروك! حصل ${roundWinnerName} على نقطة! لنبدأ التحدي التالي.`);
     }
   };
 
-  // Start new round / game
   const resetGame = () => {
     playSound('click');
     const freshState = {
@@ -838,10 +743,7 @@ export default function App() {
     };
 
     if (playMode === 'simulator') {
-      setGameState(prev => ({
-        ...prev,
-        ...freshState
-      }));
+      setGameState(prev => ({ ...prev, ...freshState }));
     } else {
       broadcastState(freshState);
     }
@@ -849,13 +751,12 @@ export default function App() {
 
   const triggerConfetti = () => {
     confetti({
-      particleCount: 150,
-      spread: 80,
-      origin: { y: 0.6 }
+      particleCount: 160,
+      spread: 90,
+      origin: { y: 0.55 }
     });
   };
 
-  // Exit back to main screen
   const exitToMain = () => {
     playSound('click');
     if (peerRef.current) {
@@ -869,48 +770,55 @@ export default function App() {
     setIsHost(false);
   };
 
-  // --- Sub-render Components & Panels ---
-
-  // Renders the leaderboard in standard premium glass format
+  // --- Sub-render Leaderboard ---
   const LeaderboardPanel = ({ minimal = false }) => {
+    const isS1Leading = gameState.seeker1Points > gameState.seeker2Points;
+    const isS2Leading = gameState.seeker2Points > gameState.seeker1Points;
+
     return (
-      <div className={`glass-card p-4 mb-4 border-l-4 border-l-amber-500`}>
-        <div className="flex justify-between items-center mb-2">
-          <h3 className="text-lg font-extrabold text-amber-500 flex items-center gap-2">
-            <Crown size={20} className="animate-bounce" />
-            لوحة الصدارة (الهدف: 5 نقاط)
+      <div className={`glass-card p-5 mb-4 relative overflow-hidden border-r-4 border-r-amber-500`}>
+        {/* Neon shine lines */}
+        <div className="absolute top-0 right-0 w-24 h-1 bg-gradient-to-l from-amber-500 to-transparent" />
+        
+        <div className="flex justify-between items-center mb-3">
+          <h3 className="text-base font-extrabold text-amber-400 flex items-center gap-2">
+            <Trophy size={18} className="text-amber-400 animate-pulse" />
+            جدول المتنافسين (الهدف: 5 نقاط)
           </h3>
           {!minimal && (
-            <span className="text-xs bg-slate-800 text-slate-300 px-2 py-1 rounded-full font-bold">
-              تحدي: {gameState.currentGameType === 'classic' ? 'صيد الكنز' : 
-                     gameState.currentGameType === 'speed' ? 'سرعة قصوى' : 
-                     gameState.currentGameType === 'emoji' ? 'مطابقة الإيموجي' : 'تقليد الوضعية'}
+            <span className="text-[10px] bg-slate-900 border border-purple-500/30 text-purple-300 px-3 py-1 rounded-full font-black">
+              ⭐ {gameState.currentGameType === 'classic' ? 'تلميح حر' : 
+                   gameState.currentGameType === 'speed' ? 'سرعة قصوى' : 
+                   gameState.currentGameType === 'emoji' ? 'مطابقة الإيموجي' : 'تقليد وضعية'}
             </span>
           )}
         </div>
         
-        <div className="grid grid-cols-3 gap-2 text-center">
-          {/* Hider Panel */}
-          <div className="bg-slate-900/60 p-2 rounded-xl border border-purple-500/20">
-            <span className="text-xs text-purple-400 block font-semibold">المُخبئ 🎭</span>
-            <span className="text-sm font-bold block truncate text-slate-200">
+        <div className="grid grid-cols-3 gap-3 text-center">
+          {/* Hider */}
+          <div className="bg-slate-950/80 p-3 rounded-2xl border border-purple-500/10 flex flex-col justify-center">
+            <span className="text-[10px] text-purple-400 font-extrabold mb-1">المُخبئ 🎭</span>
+            <span className="text-xs font-black truncate text-slate-100">
               {gameState.hiderName || 'حمد'}
             </span>
-            <span className="text-[10px] text-slate-400">متحكم بالتحدي</span>
+            <span className="text-[9px] text-slate-500 mt-0.5">العقل المدبر</span>
           </div>
 
           {/* Seeker 1 */}
-          <div className="bg-slate-900/60 p-2 rounded-xl border border-cyan-500/30 relative">
-            <span className="text-xs text-cyan-400 block font-semibold">الباحث 1 🔍</span>
-            <span className="text-sm font-bold block truncate text-slate-100">
+          <div className={`p-3 rounded-2xl border flex flex-col justify-between relative transition-all ${
+            isS1Leading ? 'bg-cyan-950/20 border-cyan-500/40 shadow-lg shadow-cyan-500/5' : 'bg-slate-950/80 border-slate-800'
+          }`}>
+            {isS1Leading && <Crown size={14} className="text-amber-400 absolute -top-1.5 -right-1 rotate-12 animate-bounce" />}
+            <span className="text-[10px] text-cyan-400 font-extrabold mb-1">الباحث 1 🔍</span>
+            <span className="text-xs font-black truncate text-slate-100">
               {gameState.seeker1Name || 'فيصل'}
             </span>
-            <div className="flex justify-center items-center gap-1 mt-1">
+            <div className="flex justify-center items-center gap-1.5 mt-2">
               {[...Array(5)].map((_, i) => (
                 <div 
                   key={i} 
-                  className={`w-3 h-3 rounded-full border border-cyan-400 transition-all ${
-                    i < gameState.seeker1Points ? 'bg-cyan-400 shadow-md shadow-cyan-500/50' : 'bg-transparent'
+                  className={`w-2.5 h-2.5 rounded-full border border-cyan-400 transition-all ${
+                    i < gameState.seeker1Points ? 'bg-cyan-400 shadow-md shadow-cyan-400' : 'bg-transparent'
                   }`}
                 />
               ))}
@@ -918,17 +826,20 @@ export default function App() {
           </div>
 
           {/* Seeker 2 */}
-          <div className="bg-slate-900/60 p-2 rounded-xl border border-yellow-500/30 relative">
-            <span className="text-xs text-yellow-400 block font-semibold">الباحث 2 🔍</span>
-            <span className="text-sm font-bold block truncate text-slate-100">
+          <div className={`p-3 rounded-2xl border flex flex-col justify-between relative transition-all ${
+            isS2Leading ? 'bg-yellow-950/20 border-yellow-500/40 shadow-lg shadow-yellow-500/5' : 'bg-slate-950/80 border-slate-800'
+          }`}>
+            {isS2Leading && <Crown size={14} className="text-amber-400 absolute -top-1.5 -right-1 rotate-12 animate-bounce" />}
+            <span className="text-[10px] text-yellow-400 font-extrabold mb-1">الباحث 2 🔍</span>
+            <span className="text-xs font-black truncate text-slate-100">
               {gameState.seeker2Name || 'خالد'}
             </span>
-            <div className="flex justify-center items-center gap-1 mt-1">
+            <div className="flex justify-center items-center gap-1.5 mt-2">
               {[...Array(5)].map((_, i) => (
                 <div 
                   key={i} 
-                  className={`w-3 h-3 rounded-full border border-yellow-400 transition-all ${
-                    i < gameState.seeker2Points ? 'bg-yellow-400 shadow-md shadow-yellow-500/50' : 'bg-transparent'
+                  className={`w-2.5 h-2.5 rounded-full border border-yellow-400 transition-all ${
+                    i < gameState.seeker2Points ? 'bg-yellow-400 shadow-md shadow-yellow-400' : 'bg-transparent'
                   }`}
                 />
               ))}
@@ -939,125 +850,128 @@ export default function App() {
     );
   };
 
-  // HIDER CONTROL PANEL (Write hints & trigger traps)
+  // --- Sub-render HIDER PANEL ---
   const HiderPanel = ({ isSim = false }) => {
     return (
       <div className="flex flex-col gap-4 flex-1">
         {gameState.status === 'setup_challenge' && (
-          <div className="glass-card p-4 border border-purple-500/30 flex-1 flex flex-col">
-            <h2 className="text-xl font-black text-purple-400 mb-3 flex items-center gap-2">
-              <Sparkles size={22} />
-              تجهيز التحدي الجديد!
-            </h2>
-            
-            {/* Game mode selector */}
-            <div className="grid grid-cols-4 gap-1 mb-4 bg-slate-950 p-1 rounded-xl">
-              {['classic', 'speed', 'emoji', 'mimic'].map((type) => (
-                <button
-                  key={type}
-                  onClick={() => selectGameType(type)}
-                  className={`py-1.5 px-1 text-xs font-bold rounded-lg transition-all ${
-                    gameState.currentGameType === type 
-                      ? 'bg-purple-600 text-white shadow-md' 
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  {type === 'classic' ? 'تلميح حر' :
-                   type === 'speed' ? 'سرعة' :
-                   type === 'emoji' ? 'إيموجي' : 'وضعية'}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex flex-col gap-3 flex-1">
-              <div>
-                <label className="text-xs text-purple-300 block mb-1 font-bold">1. الشيء المستهدف إخفاؤه 🎯</label>
-                <div className="flex gap-2">
-                  <input 
-                    type="text" 
-                    placeholder="مثال: ساعة اليد، كوب القهوة..."
-                    value={inputTarget}
-                    onChange={(e) => setInputTarget(e.target.value)}
-                    className="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-purple-500"
-                  />
-                  <button 
-                    onClick={fillRandomChallenge}
-                    className="bg-slate-800 text-purple-400 px-3 rounded-xl text-xs font-bold border border-purple-500/30 hover:bg-slate-700"
+          <div className="glass-card p-5 border border-purple-500/20 flex-1 flex flex-col justify-between">
+            <div>
+              <h2 className="text-lg font-black text-purple-400 mb-3 flex items-center gap-2">
+                <Sparkles size={20} className="text-purple-400" />
+                تجهيز تحدي التصوير الجديد!
+              </h2>
+              
+              {/* Game mode selector */}
+              <div className="grid grid-cols-4 gap-1.5 mb-4 bg-slate-950 p-1.5 rounded-2xl border border-slate-900">
+                {['classic', 'speed', 'emoji', 'mimic'].map((type) => (
+                  <button
+                    key={type}
+                    onClick={() => selectGameType(type)}
+                    className={`py-2 px-1 text-[11px] font-black rounded-xl transition-all ${
+                      gameState.currentGameType === type 
+                        ? 'bg-purple-600 text-white shadow-md shadow-purple-500/20' 
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
                   >
-                    تلقائي 🎲
+                    {type === 'classic' ? 'تلميح حر' :
+                     type === 'speed' ? 'سرعة' :
+                     type === 'emoji' ? 'إيموجي' : 'وضعية'}
                   </button>
+                ))}
+              </div>
+
+              <div className="flex flex-col gap-3">
+                <div>
+                  <label className="text-xs text-purple-300 block mb-1.5 font-extrabold">1. الشيء المستهدف إخفاؤه 🎯</label>
+                  <div className="flex gap-2">
+                    <input 
+                      type="text" 
+                      placeholder="مثال: مفتاح السيارة، نظارة، كوب أحمر..."
+                      value={inputTarget}
+                      onChange={(e) => setInputTarget(e.target.value)}
+                      className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500"
+                    />
+                    <button 
+                      onClick={fillRandomChallenge}
+                      className="bg-slate-900 text-purple-400 px-4 rounded-xl text-xs font-black border border-purple-500/20 hover:bg-slate-850"
+                    >
+                      تلقائي 🎲
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-xs text-purple-300 block mb-1.5 font-extrabold">2. التلميح الحقيقي (دليل صادق للوصول) 💡</label>
+                  <textarea 
+                    placeholder="اكتب دليلاً صحيحاً يقود الباحثين لمكانه في الغرفة..."
+                    value={inputRealHint}
+                    onChange={(e) => setInputRealHint(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500 h-16 resize-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs text-red-400 block mb-1.5 font-extrabold flex items-center gap-1">
+                    <AlertTriangle size={12} />
+                    3. التلميحات المضللة (لتأخير الباحثين) 💣
+                  </label>
+                  <div className="flex flex-col gap-2">
+                    <input 
+                      type="text" 
+                      placeholder="تلميح كاذب 1 (مثال: إنه مخفي خلف الثلاجة)"
+                      value={inputFakeClue1}
+                      onChange={(e) => setInputFakeClue1(e.target.value)}
+                      className="bg-slate-950 border border-red-500/10 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-red-500"
+                    />
+                    <input 
+                      type="text" 
+                      placeholder="تلميح كاذب 2 (مثال: مصنوع بالكامل من الخشب)"
+                      value={inputFakeClue2}
+                      onChange={(e) => setInputFakeClue2(e.target.value)}
+                      className="bg-slate-950 border border-red-500/10 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-red-500"
+                    />
+                  </div>
                 </div>
               </div>
-
-              <div>
-                <label className="text-xs text-purple-300 block mb-1 font-bold">2. التلميح الحقيقي (يقود للحل) 💡</label>
-                <textarea 
-                  placeholder="اكتب دليلاً صادقاً يساعد في العثور عليه..."
-                  value={inputRealHint}
-                  onChange={(e) => setInputRealHint(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-purple-500 h-16 resize-none"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs text-red-400 block mb-1 font-bold">
-                  3. الفخاخ والتلميحات الكاذبة (لتأخير الباحثين) 💣
-                </label>
-                <div className="flex flex-col gap-2">
-                  <input 
-                    type="text" 
-                    placeholder="تلميح مضلل 1 (مثال: ابحث قرب الثلاجة)"
-                    value={inputFakeClue1}
-                    onChange={(e) => setInputFakeClue1(e.target.value)}
-                    className="bg-slate-900 border border-red-500/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-red-500"
-                  />
-                  <input 
-                    type="text" 
-                    placeholder="تلميح مضلل 2 (مثال: إنه مصنوع من البلاستيك)"
-                    value={inputFakeClue2}
-                    onChange={(e) => setInputFakeClue2(e.target.value)}
-                    className="bg-slate-900 border border-red-500/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-red-500"
-                  />
-                </div>
-              </div>
-
-              <button 
-                onClick={submitChallenge}
-                className="w-full glow-btn-secondary py-3 rounded-xl font-extrabold text-sm mt-auto"
-              >
-                أرسل التحدي وابدأ السباق! 🏁
-              </button>
             </div>
+
+            <button 
+              onClick={submitChallenge}
+              className="w-full glow-btn-secondary py-3.5 rounded-xl font-black text-xs mt-4"
+            >
+              إطلاق التحدي وبدء سباق البحث! 🏁
+            </button>
           </div>
         )}
 
         {gameState.status === 'searching' && (
-          <div className="glass-card p-4 border border-purple-500/30 flex-1 flex flex-col justify-between">
+          <div className="glass-card p-5 border border-purple-500/20 flex-1 flex flex-col justify-between">
             <div>
-              <div className="flex items-center justify-between mb-3">
-                <h3 className="text-lg font-extrabold text-purple-400">الباحثون يبحثون الآن...</h3>
-                <span className="flex h-3 w-3 relative">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-base font-extrabold text-purple-400">بدأ البحث والتسابق!</h3>
+                <span className="flex h-2.5 w-2.5 relative">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-3 w-3 bg-cyan-500"></span>
+                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-cyan-500"></span>
                 </span>
               </div>
 
-              <div className="bg-slate-950 p-3 rounded-xl mb-4 text-center">
-                <span className="text-xs text-slate-400 block mb-1">الشيء المستهدف:</span>
+              <div className="bg-slate-950 p-4 rounded-2xl mb-4 text-center border-b-2 border-b-purple-500">
+                <span className="text-[10px] text-slate-500 block mb-1">الشيء المطلوب تصويره:</span>
                 <span className="text-xl font-black text-amber-400">{gameState.currentTarget}</span>
               </div>
 
               <div className="mb-4">
-                <span className="text-xs text-purple-300 block mb-2 font-bold">التلميح الحقيقي النشط:</span>
-                <div className="bg-emerald-950/40 border border-emerald-500/30 p-2.5 rounded-xl text-xs text-emerald-200">
+                <span className="text-xs text-emerald-400 block mb-2 font-extrabold">التلميح الحقيقي الصادق:</span>
+                <div className="bg-emerald-950/20 border border-emerald-500/20 p-3 rounded-xl text-xs text-emerald-300">
                   {gameState.realHint}
                 </div>
               </div>
 
               {gameState.fakeHints.length > 0 && (
                 <div>
-                  <span className="text-xs text-red-400 block mb-2 font-bold">
-                    لوحة التحكم بالفخاخ (اضغط لتفعيل التضليل):
+                  <span className="text-xs text-red-400 block mb-2 font-extrabold flex items-center gap-1">
+                    <Zap size={12} /> تفعيل فخاخ التضليل الكاذبة:
                   </span>
                   <div className="flex flex-col gap-2">
                     {gameState.fakeHints.map((hint, idx) => {
@@ -1067,16 +981,16 @@ export default function App() {
                           key={idx}
                           disabled={isRevealed}
                           onClick={() => triggerFakeHint(idx)}
-                          className={`flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold border transition-all ${
+                          className={`flex items-center justify-between px-3.5 py-3 rounded-xl text-xs font-black border transition-all ${
                             isRevealed 
-                              ? 'bg-slate-900 border-slate-800 text-slate-500 cursor-not-allowed' 
-                              : 'bg-red-950/20 border-red-500/30 text-red-400 hover:bg-red-950/40 hover:border-red-500'
+                              ? 'bg-slate-950/50 border-slate-900 text-slate-600 cursor-not-allowed' 
+                              : 'bg-red-950/10 border-red-500/20 text-red-400 hover:bg-red-950/20 hover:border-red-500/40'
                           }`}
                         >
                           <span className="truncate">{hint}</span>
-                          <span className="bg-red-600 text-white text-[9px] px-1.5 py-0.5 rounded font-black flex items-center gap-1">
+                          <span className="bg-red-600 text-white text-[9px] px-2 py-0.5 rounded font-black flex items-center gap-1 shadow-md shadow-red-500/20">
                             <AlertTriangle size={10} />
-                            {isRevealed ? 'مفعّل 💥' : 'إطلاق 💣'}
+                            {isRevealed ? 'فخ نشط 💥' : 'إطلاق 💣'}
                           </span>
                         </button>
                       );
@@ -1086,87 +1000,83 @@ export default function App() {
               )}
             </div>
 
-            <div className="bg-slate-900/60 p-3 rounded-xl text-center text-xs text-slate-400 mt-4">
-              💡 انتظر حتى يقوم أحد الباحثين بالتقاط الصورة وإرسالها للمراجعة.
+            <div className="bg-slate-950/50 border border-slate-900 p-3 rounded-xl text-center text-[10px] text-slate-400 mt-4 leading-relaxed">
+              💡 الباحثون يتنقلون الآن. عند التقاط أي باحث للصورة ستظهر أمامك هنا لمراجعتها فوراً!
             </div>
           </div>
         )}
 
         {gameState.status === 'reviewing' && (
-          <div className="glass-card p-4 border border-yellow-500/30 flex-1 flex flex-col">
-            <h3 className="text-lg font-black text-amber-500 mb-3 text-center flex items-center justify-center gap-2">
-              <Camera size={20} className="animate-pulse" />
-              مراجعة لقطات الباحثين!
-            </h3>
+          <div className="glass-card p-5 border border-yellow-500/20 flex-1 flex flex-col justify-between">
+            <div>
+              <h3 className="text-base font-black text-amber-500 mb-3 text-center flex items-center justify-center gap-2">
+                <Camera size={18} className="animate-pulse" />
+                تدقيق اللقطات الملتقطة!
+              </h3>
 
-            <div className="flex-1 flex flex-col gap-4">
-              {/* Seeker 1 Review Section */}
-              {gameState.seeker1Submitted && gameState.seeker1Photo && (
-                <div className="bg-slate-950 p-3 rounded-xl border border-cyan-500/30">
-                  <div className="flex justify-between items-center mb-2">
-                    <span className="text-xs font-bold text-cyan-400">
-                      لقطة {gameState.seeker1Name || 'الباحث الأول'} 📸
-                    </span>
-                    <span className="text-[10px] bg-slate-800 px-2 py-0.5 rounded text-slate-300">مرفقة</span>
+              <div className="flex flex-col gap-4">
+                {/* Seeker 1 review card */}
+                {gameState.seeker1Submitted && gameState.seeker1Photo && (
+                  <div className="bg-slate-950 p-3 rounded-2xl border border-cyan-500/20 shadow-md">
+                    <div className="flex justify-between items-center mb-2">
+                      <span className="text-xs font-black text-cyan-400">
+                        لقطة {gameState.seeker1Name || 'الباحث الأول'} 📸
+                      </span>
+                      <span className="text-[9px] bg-cyan-950 text-cyan-400 border border-cyan-500/20 px-2 py-0.5 rounded font-extrabold">مستلمة</span>
+                    </div>
+                    <img 
+                      src={gameState.seeker1Photo} 
+                      alt="Seeker 1" 
+                      className="w-full aspect-video object-cover rounded-xl mb-2 border border-slate-800" 
+                    />
+                    <div className="flex gap-2">
+                      <button 
+                        onClick={() => reviewResult('seeker1', true)}
+                        className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black py-2.5 rounded-lg flex items-center justify-center gap-1"
+                      >
+                        <Check size={14} /> موافقة ومنح النقطة
+                      </button>
+                      <button 
+                        onClick={() => reviewResult('seeker1', false)}
+                        className="bg-red-650 hover:bg-red-600 text-white text-xs font-black px-4 py-2.5 rounded-lg"
+                      >
+                        رفض ❌
+                      </button>
+                    </div>
                   </div>
-                  <img 
-                    src={gameState.seeker1Photo} 
-                    alt="Seeker 1 submission" 
-                    className="w-full aspect-video object-cover rounded-lg mb-2 border border-slate-700" 
-                  />
-                  <div className="flex gap-2">
-                    <button 
-                      onClick={() => reviewResult('seeker1', true)}
-                      className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold py-2 rounded-lg flex items-center justify-center gap-1"
-                    >
-                      <Check size={14} /> موافقة وجائزة نقطة
-                    </button>
-                    <button 
-                      onClick={() => reviewResult('seeker1', false)}
-                      className="bg-red-600 hover:bg-red-500 text-white text-xs font-bold px-3 py-2 rounded-lg"
-                    >
-                      رفض ❌
-                    </button>
-                  </div>
-                </div>
-              )}
+                )}
 
-              {/* Seeker 2 Review Section */}
-              {gameState.seeker2Submitted && gameState.seeker2Photo && (
-                <div className="bg-slate-950 p-3 rounded-xl border border-yellow-500/30">
-                  <div className="flex justify-between items-center mb-2">
-                    <span className="text-xs font-bold text-yellow-400">
-                      لقطة {gameState.seeker2Name || 'الباحث الثاني'} 📸
-                    </span>
-                    <span className="text-[10px] bg-slate-800 px-2 py-0.5 rounded text-slate-300">مرفقة</span>
+                {/* Seeker 2 review card */}
+                {gameState.seeker2Submitted && gameState.seeker2Photo && (
+                  <div className="bg-slate-950 p-3 rounded-2xl border border-yellow-500/20 shadow-md">
+                    <div className="flex justify-between items-center mb-2">
+                      <span className="text-xs font-black text-yellow-400">
+                        لقطة {gameState.seeker2Name || 'الباحث الثاني'} 📸
+                      </span>
+                      <span className="text-[9px] bg-yellow-950 text-yellow-400 border border-yellow-500/20 px-2 py-0.5 rounded font-extrabold">مستلمة</span>
+                    </div>
+                    <img 
+                      src={gameState.seeker2Photo} 
+                      alt="Seeker 2" 
+                      className="w-full aspect-video object-cover rounded-xl mb-2 border border-slate-800" 
+                    />
+                    <div className="flex gap-2">
+                      <button 
+                        onClick={() => reviewResult('seeker2', true)}
+                        className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black py-2.5 rounded-lg flex items-center justify-center gap-1"
+                      >
+                        <Check size={14} /> موافقة ومنح النقطة
+                      </button>
+                      <button 
+                        onClick={() => reviewResult('seeker2', false)}
+                        className="bg-red-650 hover:bg-red-600 text-white text-xs font-black px-4 py-2.5 rounded-lg"
+                      >
+                        رفض ❌
+                      </button>
+                    </div>
                   </div>
-                  <img 
-                    src={gameState.seeker2Photo} 
-                    alt="Seeker 2 submission" 
-                    className="w-full aspect-video object-cover rounded-lg mb-2 border border-slate-700" 
-                  />
-                  <div className="flex gap-2">
-                    <button 
-                      onClick={() => reviewResult('seeker2', true)}
-                      className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold py-2 rounded-lg flex items-center justify-center gap-1"
-                    >
-                      <Check size={14} /> موافقة وجائزة نقطة
-                    </button>
-                    <button 
-                      onClick={() => reviewResult('seeker2', false)}
-                      className="bg-red-600 hover:bg-red-500 text-white text-xs font-bold px-3 py-2 rounded-lg"
-                    >
-                      رفض ❌
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {!gameState.seeker1Submitted && !gameState.seeker2Submitted && (
-                <div className="text-center text-slate-400 py-10 text-xs">
-                  لا توجد صور بانتظار المراجعة حالياً.
-                </div>
-              )}
+                )}
+              </div>
             </div>
           </div>
         )}
@@ -1174,7 +1084,7 @@ export default function App() {
     );
   };
 
-  // SEEKERS PLAY PANEL (Take camera photos and view real/fake clues)
+  // --- Sub-render SEEKER PANEL ---
   const SeekerPanel = ({ seekerRole }) => {
     const isS1 = seekerRole === 'seeker1';
     const myName = isS1 ? (gameState.seeker1Name || 'الباحث الأول') : (gameState.seeker2Name || 'الباحث الثاني');
@@ -1184,61 +1094,63 @@ export default function App() {
     return (
       <div className={`flex flex-col gap-4 flex-1 ${triggerShake ? 'shake-anim' : ''} ${triggerRedFlash ? 'flash-red-anim' : ''}`}>
         {gameState.status === 'setup_challenge' && (
-          <div className="glass-card p-4 border border-cyan-500/20 text-center flex-1 flex flex-col justify-center items-center">
-            <Gamepad2 size={48} className="text-cyan-400 mb-3 animate-pulse" />
-            <h3 className="text-lg font-extrabold text-white mb-2">انتظر المُخبئ يضع الشيء المستهدف!</h3>
+          <div className="glass-card p-5 border border-cyan-500/10 text-center flex-1 flex flex-col justify-center items-center py-10">
+            <div className="bg-cyan-950/20 border border-cyan-500/20 p-4 rounded-3xl mb-4 animate-pulse">
+              <Gamepad2 size={40} className="text-cyan-400" />
+            </div>
+            <h3 className="text-base font-extrabold text-slate-100 mb-2">انتظر المُخبئ يضع التحدي!</h3>
             <p className="text-xs text-slate-400 max-w-xs leading-relaxed">
-              حمد يجهز لك فخاخاً وتلميحات كاذبة الآن... كن مستعداً بكاميرا هاتفك للركض والتقاط الصورة فوراً!
+              يقوم {gameState.hiderName || 'حمد'} الآن بابتكار شيء ذكي لكتابته وصنع أفخاخ تضليلية لتعطيلك... كن سريعاً!
             </p>
           </div>
         )}
 
         {gameState.status === 'searching' && (
-          <div className="glass-card p-4 border border-cyan-500/30 flex-1 flex flex-col justify-between">
+          <div className="glass-card p-5 border border-cyan-500/20 flex-1 flex flex-col justify-between">
             <div>
               {/* Alert Trap Banner */}
               {gameState.activeDecoy && (
                 <div className="trap-banner mb-3 text-center">
-                  <span className="text-[10px] text-red-500 font-extrabold block uppercase tracking-widest">
-                    🚨 فخ تضليل مفعّل! 🚨
+                  <span className="text-[10px] text-red-500 font-extrabold block tracking-wider">
+                    🚨 تم تفعيل فخ تضليل مباغت! 🚨
                   </span>
-                  <span className="text-xs text-white font-bold block mt-1">
+                  <span className="text-xs text-white font-black block mt-1">
                     {gameState.activeDecoy}
                   </span>
                 </div>
               )}
 
               <div className="flex justify-between items-center mb-3">
-                <span className="text-xs font-extrabold text-cyan-400">المهمة الحالية 🗺️</span>
-                <span className="text-xs font-bold bg-slate-800 text-slate-300 px-2 py-0.5 rounded-full">
+                <span className="text-xs font-extrabold text-cyan-400">التحدي الفعلي النشط 🎯</span>
+                <span className="text-xs font-black bg-cyan-950 text-cyan-400 border border-cyan-500/20 px-2.5 py-0.5 rounded-full">
                   نقاطك: {myPoints}
                 </span>
               </div>
 
-              <div className="bg-slate-950 p-3 rounded-xl mb-4 text-center border-b-2 border-cyan-400">
-                <span className="text-xs text-slate-400 block mb-1">ابحث وسجل لقطة لـ:</span>
+              <div className="bg-slate-950 p-4 rounded-2xl mb-4 text-center border-b-2 border-cyan-400 shadow-md">
+                <span className="text-[10px] text-slate-500 block mb-1">ابحث وصوّر هذا الشيء:</span>
                 <span className="text-lg font-black text-amber-400">{gameState.currentTarget}</span>
               </div>
 
               {/* Clues Timeline */}
               <div className="mb-4">
-                <span className="text-xs text-slate-400 block mb-2 font-bold">الدلائل المتوفرة:</span>
-                <div className="flex flex-col gap-2 max-h-[140px] overflow-y-auto">
+                <span className="text-xs text-slate-400 block mb-2 font-extrabold">توجيهات اللعب الحالية:</span>
+                <div className="flex flex-col gap-2 max-h-[150px] overflow-y-auto pr-1">
                   {gameState.revealedHints.map((hint, idx) => (
                     <div 
                       key={hint.id || idx} 
-                      className={`p-2.5 rounded-xl text-xs flex gap-2 items-start border transition-all ${
+                      className={`p-3 rounded-xl text-xs flex gap-2 items-start border transition-all ${
                         hint.isReal 
                           ? 'bg-emerald-950/20 border-emerald-500/20 text-emerald-300' 
-                          : 'bg-red-950/25 border-red-500/20 text-red-300 animate-pulse'
+                          : 'bg-red-950/20 border-red-500/20 text-red-300 animate-pulse'
                       }`}
                     >
                       <span className="text-lg leading-none">{hint.isReal ? '💡' : '💣'}</span>
                       <div className="flex-1">
-                        <span className="font-extrabold block text-[10px] opacity-80">
+                        <span className="font-black block text-[9px] opacity-85">
                           {hint.isReal ? 'تلميح حقيقي مؤكد' : 'فخ تضليلي تم إطلاقه'}
                         </span>
-                        <p className="mt-0.5">{hint.text}</p>
+                        <p className="mt-0.5 font-bold">{hint.text}</p>
                       </div>
                     </div>
                   ))}
@@ -1251,15 +1163,15 @@ export default function App() {
                   {!cameraActive && !takenPhoto && (
                     <button 
                       onClick={startCamera}
-                      className="w-full glow-btn-cyan py-3 rounded-xl font-extrabold text-sm flex items-center justify-center gap-2"
+                      className="w-full glow-btn-cyan py-3.5 rounded-xl font-black text-xs flex items-center justify-center gap-2"
                     >
-                      <Camera size={18} />
-                      افتح الكاميرا وصوّر! 📷
+                      <Camera size={16} />
+                      افتح الكاميرا والتقط اللقطة! 📷
                     </button>
                   )}
 
                   {cameraActive && (
-                    <div className="flex flex-col gap-2">
+                    <div className="flex flex-col gap-2.5">
                       <div className="camera-box">
                         <video 
                           ref={videoRef} 
@@ -1273,58 +1185,58 @@ export default function App() {
                       <div className="flex gap-2">
                         <button 
                           onClick={capturePhoto}
-                          className="flex-1 bg-white hover:bg-slate-100 text-slate-900 font-extrabold py-2 text-xs rounded-xl flex items-center justify-center gap-1"
+                          className="flex-1 bg-white hover:bg-slate-100 text-slate-900 font-black py-2.5 text-xs rounded-xl flex items-center justify-center gap-1 shadow-md shadow-white/10"
                         >
                           التقاط 📸
                         </button>
                         <button 
                           onClick={triggerSimulatedPhoto}
-                          className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold px-3 py-2 text-xs rounded-xl"
+                          className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-3.5 py-2.5 text-xs rounded-xl"
                           title="التقاط صورة افتراضية للمحاكاة"
                         >
                           صورة افتراضية ⚙️
                         </button>
                         <button 
                           onClick={stopCamera}
-                          className="bg-slate-800 hover:bg-slate-700 text-white font-bold px-3 py-2 text-xs rounded-xl"
+                          className="bg-slate-800 hover:bg-slate-750 text-white font-bold px-3.5 py-2.5 text-xs rounded-xl"
                         >
-                          إلغاء ❌
+                          إلغاء
                         </button>
                       </div>
                     </div>
                   )}
 
                   {takenPhoto && (
-                    <div className="bg-slate-950 p-2.5 rounded-xl border border-dashed border-cyan-500/40">
-                      <span className="text-[10px] text-slate-400 block mb-1">معاينة الصورة الملتقطة:</span>
+                    <div className="bg-slate-950 p-3 rounded-2xl border border-dashed border-cyan-500/30">
+                      <span className="text-[10px] text-slate-500 block mb-1">اللقطة الملتقطة بنجاح:</span>
                       <img 
                         src={takenPhoto} 
-                        alt="Captured draft" 
-                        className="w-full aspect-video object-cover rounded-lg mb-2 border border-slate-800" 
+                        alt="Preview" 
+                        className="w-full aspect-video object-cover rounded-xl mb-2 border border-slate-800" 
                       />
                       <div className="flex gap-2">
                         <button 
                           onClick={() => submitPhoto(seekerRole, takenPhoto)}
-                          className="flex-1 bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black py-2.5 rounded-lg text-xs"
+                          className="flex-1 bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black py-3 rounded-lg text-xs"
                         >
-                          إرسال اللقطة للمراجعة 🚀
+                          إرسال الصورة للمراجعة والتقييم 🚀
                         </button>
                         <button 
                           onClick={() => { setTakenPhoto(null); startCamera(); }}
-                          className="bg-slate-800 text-white px-3 rounded-lg text-xs"
+                          className="bg-slate-800 text-slate-300 hover:text-white px-4 rounded-lg text-xs"
                         >
-                          إعادة 🔄
+                          إعادة
                         </button>
                       </div>
                     </div>
                   )}
                 </div>
               ) : (
-                <div className="bg-emerald-950/20 border border-emerald-500/20 p-4 rounded-xl text-center py-6">
-                  <div className="animate-bounce mb-2">📥</div>
-                  <span className="text-xs font-bold text-emerald-400 block">تم إرسال لقطتك بنجاح!</span>
-                  <p className="text-[11px] text-slate-400 mt-1">
-                    بانتظار موافقة أو رفض المُخبئ {gameState.hiderName || 'حمد'} على الصورة...
+                <div className="bg-emerald-950/15 border border-emerald-500/20 p-5 rounded-2xl text-center py-8">
+                  <div className="animate-bounce mb-3 text-2xl">📥</div>
+                  <span className="text-xs font-black text-emerald-400 block">تم إرسال اللقطة بنجاح!</span>
+                  <p className="text-[11px] text-slate-400 mt-1 max-w-[200px] mx-auto leading-relaxed">
+                    بانتظار مراجعة وقبول المُخبئ {gameState.hiderName || 'حمد'} لمنحك النقطة...
                   </p>
                 </div>
               )}
@@ -1335,11 +1247,11 @@ export default function App() {
         )}
 
         {gameState.status === 'reviewing' && (
-          <div className="glass-card p-4 border border-cyan-500/20 text-center flex-1 flex flex-col justify-center items-center py-8">
-            <RefreshCw size={40} className="animate-spin text-amber-500 mb-3" />
-            <h3 className="text-sm font-bold text-slate-200">المُخبئ يراجع الصور المقدمة الآن...</h3>
-            <p className="text-[11px] text-slate-500 mt-1 max-w-xs">
-              ستظهر نقاط لوحة الصدارة وتتحدث تلقائياً بمجرد إعطاء التقييم.
+          <div className="glass-card p-5 border border-cyan-500/10 text-center flex-1 flex flex-col justify-center items-center py-10">
+            <RefreshCw size={36} className="animate-spin text-amber-500 mb-3" />
+            <h3 className="text-xs font-black text-slate-200">يتم تقييم الصور ومراجعتها حالياً...</h3>
+            <p className="text-[10px] text-slate-500 mt-1 max-w-xs">
+              ستحدث نقاط اللعبة تلقائياً بمجرد إصدار التقييم من المُخبئ.
             </p>
           </div>
         )}
@@ -1347,38 +1259,41 @@ export default function App() {
     );
   };
 
-  // --- RENDERING SCREENS ---
+  // --- MAIN RENDER SCREENS ---
 
   // 1. Lobby and landing setup page
   if (!playMode) {
     return (
-      <main className="max-w-2xl mx-auto px-4 py-8 flex flex-col min-h-screen justify-center">
+      <main className="max-w-2xl mx-auto px-4 py-6 flex flex-col min-h-screen justify-center relative">
         <header className="text-center mb-8 relative">
-          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-48 h-48 bg-purple-600/10 rounded-full blur-3xl -z-10" />
-          <h1 className="text-5xl font-black tracking-tight text-white mb-2 flex items-center justify-center gap-3">
-            <span className="text-amber-500 drop-shadow-[0_0_15px_rgba(255,179,0,0.5)]">لقطة</span>
+          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-48 h-48 bg-purple-600/15 rounded-full blur-3xl -z-10 animate-pulse" />
+          <h1 className="text-6xl font-black tracking-tight text-white mb-2 flex items-center justify-center gap-2">
+            <span className="text-amber-500 drop-shadow-[0_0_20px_rgba(255,179,0,0.6)]">لقطة</span>
             <span className="text-purple-400 font-light">&</span>
-            <span className="text-cyan-400 drop-shadow-[0_0_15px_rgba(0,245,212,0.5)]">نقطة</span>
+            <span className="text-cyan-400 drop-shadow-[0_0_20px_rgba(0,245,212,0.6)]">نقطة</span>
           </h1>
-          <p className="text-sm text-slate-400 max-w-md mx-auto leading-relaxed">
-            لعبة التحديات والتصوير التشاركية الحماسية باللغة العربية! أحدهم يخبئ مع التلميحات الكاذبة، واثنين يتسابقان بجهازيهما للتصوير والفوز بالنقاط.
+          <p className="text-xs text-slate-400 max-w-md mx-auto leading-relaxed mt-2 font-bold">
+            لعبة التحديات والتصوير التشاركية الحماسية باللغة العربية بالكامل! أحدهم يخبئ مع التلميحات الكاذبة، واثنين يتسابقان بجهازيهما للتصوير والفوز.
           </p>
         </header>
 
         {/* Action Panel */}
         <section className="glass-card p-6 border border-slate-800">
-          <h2 className="text-lg font-extrabold text-slate-200 mb-4 text-center">اختر طريقة اللعب:</h2>
+          <h2 className="text-base font-extrabold text-slate-200 mb-4 text-center flex items-center justify-center gap-1.5">
+            <Gamepad2 className="text-amber-500 animate-spin" size={16} />
+            اختر طريقة اللعب المفضلة:
+          </h2>
           
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
             {/* Multi-Device mode card */}
-            <div className="bg-slate-950/60 p-5 rounded-2xl border border-cyan-500/20 hover:border-cyan-500/40 transition-all flex flex-col justify-between">
+            <div className="bg-slate-950/60 p-5 rounded-2xl border border-cyan-500/10 hover:border-cyan-500/30 transition-all flex flex-col justify-between">
               <div>
-                <span className="bg-cyan-500/10 text-cyan-400 text-[10px] px-2 py-0.5 rounded-full font-bold uppercase block w-max mb-2">
-                  اتصال حقيقي 📱
+                <span className="bg-cyan-500/10 text-cyan-400 text-[10px] px-2.5 py-0.5 rounded-full font-black uppercase block w-max mb-3">
+                  اللعب متعدد الأجهزة 📱
                 </span>
-                <h3 className="text-base font-extrabold text-white mb-1">اللعب عبر عدة أجهزة</h3>
-                <p className="text-xs text-slate-400 leading-relaxed mb-4">
-                  كل لاعب يشارك من هاتفه الخاص برمز غرفة مشترك. يتم نقل التلميحات والصور مباشرة!
+                <h3 className="text-sm font-black text-white mb-1.5">كل شخص يلعب من جهازه</h3>
+                <p className="text-[11px] text-slate-400 leading-relaxed mb-4">
+                  يرتبط اللاعبون الثلاثة فوراً برمز غرفة مشترك دون خوادم. يتم مزامنة الكاميرا والتلميحات الكاذبة لحظياً!
                 </p>
               </div>
 
@@ -1389,68 +1304,67 @@ export default function App() {
                     placeholder="اسمك الكريم (مثال: حمد)"
                     value={playerName}
                     onChange={(e) => setPlayerName(e.target.value)}
-                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500"
+                    className="w-full bg-slate-900 border border-slate-850 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500"
                   />
                 </div>
                 
-                {/* Lobby Host Options */}
                 <div className="flex gap-2">
                   <button 
                     onClick={() => {
-                      if(!playerName) { alert('الرجاء كتابة اسمك أولاً!'); return; }
+                      if(!playerName) { alert('الرجاء كتابة اسمك أولاً للدخول!'); return; }
                       setIsHost(true);
                       setPlayerRole('hider');
                       handleStartLobby('online');
                     }}
-                    className="flex-1 bg-purple-600 hover:bg-purple-500 text-white font-extrabold text-xs py-2.5 rounded-xl"
+                    className="flex-1 bg-purple-600 hover:bg-purple-500 text-white font-black text-xs py-2.5 rounded-xl shadow-md shadow-purple-500/20"
                   >
                     إنشاء غرفة 🎭
                   </button>
                   <button 
                     onClick={() => {
-                      if(!playerName) { alert('الرجاء كتابة اسمك أولاً!'); return; }
+                      if(!playerName) { alert('الرجاء كتابة اسمك أولاً للدخول!'); return; }
                       setIsHost(false);
-                      setPlayerRole(null); // Will be assigned on join
-                      const code = prompt("أدخل رمز الغرفة المؤلف من 4 أرقام (مثال: laqta-1234):");
+                      setPlayerRole(null); 
+                      const code = prompt("أدخل رمز الغرفة المكون من 4 أرقام المكتوب بجهاز حمد:");
                       if (code) {
                         setJoinedRoomCode(code);
                         handleStartLobby('online');
                       }
                     }}
-                    className="flex-1 bg-slate-800 hover:bg-slate-700 text-cyan-400 font-extrabold text-xs py-2.5 rounded-xl border border-cyan-500/20"
+                    className="flex-1 bg-slate-900 hover:bg-slate-850 text-cyan-400 font-black text-xs py-2.5 rounded-xl border border-cyan-500/25"
                   >
-                    انضمام للعب 🔍
+                    انضمام 🔍
                   </button>
                 </div>
               </div>
             </div>
 
             {/* Simulator Mode Card */}
-            <div className="bg-slate-950/60 p-5 rounded-2xl border border-purple-500/20 hover:border-purple-500/40 transition-all flex flex-col justify-between">
+            <div className="bg-slate-950/60 p-5 rounded-2xl border border-purple-500/10 hover:border-purple-500/30 transition-all flex flex-col justify-between">
               <div>
-                <span className="bg-purple-500/10 text-purple-400 text-[10px] px-2 py-0.5 rounded-full font-bold uppercase block w-max mb-2">
-                  شاشة واحدة 🖥️
+                <span className="bg-purple-500/10 text-purple-400 text-[10px] px-2.5 py-0.5 rounded-full font-black uppercase block w-max mb-3">
+                  شاشة واحدة (ديمو) 🖥️
                 </span>
-                <h3 className="text-base font-extrabold text-white mb-1">طور محاكاة اللعبة (ديمو)</h3>
-                <p className="text-xs text-slate-400 leading-relaxed mb-4">
-                  شاهد الشاشات الثلاث معاً (المُخبئ والباحثين) جنباً إلى جنب على شاشتك. مثالي للتجربة والاختبار الفوري وحل التحديات دون الحاجة لـ 3 هواتف!
+                <h3 className="text-sm font-black text-white mb-1.5">طور محاكاة اللعبة التفاعلي</h3>
+                <p className="text-[11px] text-slate-400 leading-relaxed mb-4">
+                  شاهد الشاشات الثلاث معاً (المُخبئ والباحثين) جنباً إلى جنب على شاشتك. مثالي للاختبار الفوري وحل التحديات دون الحاجة لـ 3 هواتف!
                 </p>
               </div>
 
               <button 
                 onClick={() => handleStartLobby('simulator')}
-                className="w-full glow-btn-secondary py-3 rounded-xl font-extrabold text-xs"
+                className="w-full glow-btn-secondary py-3 rounded-xl font-black text-xs"
               >
-                دخول طور المحاكاة التفاعلية 🚀
+                دخول طور المحاكاة ثلاثي الشاشات 🚀
               </button>
             </div>
           </div>
 
           {/* Quick instructions */}
-          <footer className="bg-slate-900/40 p-3 rounded-xl text-center border border-slate-800">
-            <span className="text-[10px] text-slate-400 flex items-center justify-center gap-1.5 font-semibold">
-              <ShieldCheck size={12} className="text-amber-500" />
-              لعبة عربية آمنة 100% تعمل على متصفحات الهواتف والكمبيوتر.
+          <footer className="bg-slate-950 border border-slate-900 p-3 rounded-xl text-center">
+            <span className="text-[10px] text-slate-400 flex items-center justify-center gap-1.5 font-bold">
+              <ShieldCheck size={12} className="text-amber-500 animate-bounce" />
+              ألعاب وتحديات متكاملة باللغة العربية ومحسنة للهواتف الذكية.
             </span>
           </footer>
         </section>
@@ -1458,16 +1372,15 @@ export default function App() {
     );
   }
 
-  // 2. SIMULATOR SCREEN (Split UI with Hider on left, Seekers on right)
+  // 2. SIMULATOR SCREEN
   if (playMode === 'simulator') {
     return (
       <div className="min-h-screen flex flex-col">
-        {/* Header bar */}
-        <header className="bg-slate-950 px-4 py-3 flex justify-between items-center border-b border-slate-800">
+        <header className="bg-slate-950 px-4 py-3 flex justify-between items-center border-b border-slate-900">
           <div className="flex items-center gap-2">
             <span className="text-xl font-black text-amber-500">لقطة & نقطة</span>
-            <span className="bg-purple-500/10 text-purple-400 text-[10px] px-2 py-0.5 rounded font-black">
-              طور المحاكاة النشط 🖥️
+            <span className="bg-purple-500/10 text-purple-400 text-[10px] px-2.5 py-0.5 rounded font-black">
+              محاكاة الشاشات الثلاث 🖥️
             </span>
           </div>
 
@@ -1496,9 +1409,9 @@ export default function App() {
             
             <button 
               onClick={exitToMain}
-              className="bg-slate-850 hover:bg-slate-800 border border-slate-700 text-slate-300 font-bold px-3 py-1.5 rounded-xl text-xs flex items-center gap-1"
+              className="bg-slate-900 hover:bg-slate-850 border border-slate-800 text-slate-300 font-black px-3.5 py-1.5 rounded-xl text-xs flex items-center gap-1"
             >
-              <RotateCcw size={12} /> خروج للمباشر
+              <RotateCcw size={12} /> خروج للرئيسية
             </button>
           </div>
         </header>
@@ -1508,28 +1421,28 @@ export default function App() {
 
           {/* SIMULATOR SCREEN GRID */}
           {gameState.status === 'lobby' ? (
-            <div className="glass-card p-8 border border-slate-800 text-center max-w-xl mx-auto my-auto">
-              <Users size={48} className="text-amber-500 mb-4 mx-auto animate-bounce" />
-              <h2 className="text-2xl font-black text-white mb-2">لوبي المحاكاة التفاعلية جاهز!</h2>
-              <p className="text-xs text-slate-400 leading-relaxed mb-6">
-                هذا الوضع يحاكي 3 أجهزة هواتف متصلة بالشبكة أمامك على شاشة واحدة. يمكنك الكتابة بالهاتف الأيسر كـ "مُخبئ" وتجربة التضليل وإرسال الكاميرا بالهاتفين الآخرين كـ "باحثين"!
+            <div className="glass-card p-6 border border-slate-800 text-center max-w-xl mx-auto my-auto py-10 shadow-2xl">
+              <Users size={44} className="text-amber-500 mb-3 mx-auto animate-bounce" />
+              <h2 className="text-2xl font-black text-white mb-2">اللوبي الافتراضي جاهز!</h2>
+              <p className="text-xs text-slate-400 leading-relaxed mb-6 max-w-sm mx-auto">
+                هذا الوضع يقسم شاشتك لـ 3 هواتف افتراضية متصلة. اكتب بالهاتف الأيسر كـ مُخبئ، وجرب إطلاق الفخاخ والتصوير في الهاتفين الآخرين!
               </p>
               <button 
                 onClick={startGame}
-                className="glow-btn-primary px-8 py-3 rounded-2xl text-sm font-extrabold"
+                className="glow-btn-primary px-10 py-3 rounded-2xl text-xs font-black shadow-lg"
               >
-                ابدأ اللعب الآن 🎮
+                ابدأ اللعب والمحاكاة الآن 🎮
               </button>
             </div>
           ) : gameState.status === 'game_over' ? (
-            <div className="glass-card p-8 border border-amber-500/30 text-center max-w-xl mx-auto my-auto">
-              <Crown size={64} className="text-amber-400 mb-4 mx-auto animate-bounce" />
-              <h2 className="text-3xl font-black text-white mb-1">انتهى التحدي الكبير! 🏆</h2>
-              <p className="text-sm text-amber-300 mb-4">لقد توج الباحث الفائز باللقب!</p>
+            <div className="glass-card p-6 border border-amber-500/20 text-center max-w-xl mx-auto my-auto py-10 shadow-2xl">
+              <Crown size={56} className="text-amber-400 mb-3 mx-auto animate-bounce" />
+              <h2 className="text-2xl font-black text-white mb-1">انتهى التحدي الكبير! 🏆</h2>
+              <p className="text-xs text-amber-300 mb-4 font-bold">تهانينا للباحث الفائز باللقب الأول!</p>
               
-              <div className="bg-slate-950/80 p-4 rounded-2xl border border-slate-800 mb-6">
-                <span className="text-xs text-slate-400 block mb-1">الفائز بالمركز الأول:</span>
-                <span className="text-2xl font-black text-white flex items-center justify-center gap-2">
+              <div className="bg-slate-950 p-4 rounded-2xl border border-slate-900 mb-6 max-w-xs mx-auto">
+                <span className="text-[10px] text-slate-500 block mb-1">الفائز بالبطولة:</span>
+                <span className="text-xl font-black text-white flex items-center justify-center gap-2">
                   🌟 {gameState.winner} 🌟
                 </span>
               </div>
@@ -1537,13 +1450,13 @@ export default function App() {
               <div className="flex gap-2 justify-center">
                 <button 
                   onClick={resetGame}
-                  className="glow-btn-primary px-6 py-2.5 rounded-xl text-xs font-bold"
+                  className="glow-btn-primary px-6 py-2.5 rounded-xl text-xs font-black"
                 >
                   لعب مرة أخرى 🔄
                 </button>
                 <button 
                   onClick={exitToMain}
-                  className="bg-slate-800 hover:bg-slate-700 text-white px-6 py-2.5 rounded-xl text-xs font-bold"
+                  className="bg-slate-900 border border-slate-800 hover:bg-slate-850 text-white px-6 py-2.5 rounded-xl text-xs font-black"
                 >
                   الرئيسية 🏠
                 </button>
@@ -1551,33 +1464,33 @@ export default function App() {
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 flex-1 items-stretch mt-2">
-              {/* Device 1: Hider (Purple accent) */}
+              {/* Device 1: Hider */}
               <div className={`sim-viewport ${simActiveTab === 'hider' ? 'flex' : 'hidden md:flex'}`}>
                 <div className="sim-phone-header">
                   <div className="sim-phone-notch" />
-                  <span className="text-[10px] text-purple-400 font-extrabold absolute right-6">هاتف المُخبئ 🎭</span>
+                  <span className="text-[9px] text-purple-400 font-black absolute right-6">هاتف المُخبئ 🎭</span>
                 </div>
                 <div className="sim-screen-content">
                   <HiderPanel isSim={true} />
                 </div>
               </div>
 
-              {/* Device 2: Seeker 1 (Cyan accent) */}
+              {/* Device 2: Seeker 1 */}
               <div className={`sim-viewport ${simActiveTab === 'seeker1' ? 'flex' : 'hidden md:flex'}`}>
                 <div className="sim-phone-header">
                   <div className="sim-phone-notch" />
-                  <span className="text-[10px] text-cyan-400 font-extrabold absolute right-6">هاتف الباحث 1 🔍</span>
+                  <span className="text-[9px] text-cyan-400 font-black absolute right-6">هاتف الباحث 1 🔍</span>
                 </div>
                 <div className="sim-screen-content">
                   <SeekerPanel seekerRole="seeker1" />
                 </div>
               </div>
 
-              {/* Device 3: Seeker 2 (Gold/Yellow accent) */}
+              {/* Device 3: Seeker 2 */}
               <div className={`sim-viewport ${simActiveTab === 'seeker2' ? 'flex' : 'hidden md:flex'}`}>
                 <div className="sim-phone-header">
                   <div className="sim-phone-notch" />
-                  <span className="text-[10px] text-yellow-400 font-extrabold absolute right-6">هاتف الباحث 2 🔍</span>
+                  <span className="text-[9px] text-yellow-400 font-black absolute right-6">هاتف الباحث 2 🔍</span>
                 </div>
                 <div className="sim-screen-content">
                   <SeekerPanel seekerRole="seeker2" />
@@ -1595,32 +1508,32 @@ export default function App() {
     return (
       <main className="max-w-2xl mx-auto px-4 py-6 flex flex-col min-h-screen justify-between">
         {/* Network Status Header */}
-        <header className="flex justify-between items-center mb-4 bg-slate-950 p-3 rounded-2xl border border-slate-800">
+        <header className="flex justify-between items-center mb-4 bg-slate-950 p-3 rounded-2xl border border-slate-900">
           <div className="flex items-center gap-2">
             <span className="text-base font-black text-amber-500">لقطة & نقطة</span>
-            <span className="bg-cyan-500/10 text-cyan-400 text-[10px] px-2 py-0.5 rounded font-black">
-              طور الأجهزة المتعددة 📱
+            <span className="bg-cyan-500/10 text-cyan-400 text-[10px] px-2.5 py-0.5 rounded font-black">
+              أونلاين 📱
             </span>
           </div>
 
           <div className="flex items-center gap-2">
             {connectionStatus === 'connected' ? (
-              <span className="text-[10px] text-emerald-400 bg-emerald-950/40 border border-emerald-500/30 px-2 py-0.5 rounded font-extrabold flex items-center gap-1">
-                <Wifi size={12} /> متصل
+              <span className="text-[9px] text-emerald-400 bg-emerald-950/20 border border-emerald-500/20 px-2 py-0.5 rounded font-black flex items-center gap-1">
+                <Wifi size={10} /> متصل بالشبكة
               </span>
             ) : connectionStatus === 'connecting' ? (
-              <span className="text-[10px] text-yellow-400 bg-yellow-950/40 border border-yellow-500/30 px-2 py-0.5 rounded font-extrabold flex items-center gap-1">
-                <RefreshCw size={12} className="animate-spin" /> جاري الربط
+              <span className="text-[9px] text-yellow-400 bg-yellow-950/20 border border-yellow-500/20 px-2 py-0.5 rounded font-black flex items-center gap-1">
+                <RefreshCw size={10} className="animate-spin" /> جاري الربط
               </span>
             ) : (
-              <span className="text-[10px] text-red-400 bg-red-950/40 border border-red-500/30 px-2 py-0.5 rounded font-extrabold flex items-center gap-1">
-                <WifiOff size={12} /> منقطع
+              <span className="text-[9px] text-red-400 bg-red-950/20 border border-red-500/20 px-2 py-0.5 rounded font-black flex items-center gap-1">
+                <WifiOff size={10} /> غير متصل
               </span>
             )}
 
             <button 
               onClick={exitToMain}
-              className="bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200 px-2.5 py-1 rounded-xl text-[10px] font-bold"
+              className="bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200 px-3 py-1 rounded-xl text-[10px] font-black"
             >
               خروج
             </button>
@@ -1632,54 +1545,54 @@ export default function App() {
           <section className="glass-card p-6 border border-slate-800 mb-4">
             {isHost ? (
               <div className="text-center">
-                <h2 className="text-lg font-black text-white mb-2">غرفتك جاهزة بانتظار الباحثين! 🚪</h2>
-                <p className="text-xs text-slate-400 mb-4">
-                  شارك الرمز التالي مع اللاعبين الآخرين ليدخل كل منهم من هاتفه كباحث:
+                <h2 className="text-lg font-black text-white mb-2">بانتظار انضمام الباحثين... 🚪</h2>
+                <p className="text-xs text-slate-400 mb-4 leading-relaxed">
+                  أرسل الرمز التالي لأصدقائك ليدخل كل منهم بجهازه الخاص كباحث متنافس:
                 </p>
 
                 {/* QR Code / Share room ID */}
-                <div className="bg-slate-950 p-4 rounded-2xl border border-purple-500/20 max-w-sm mx-auto mb-4">
-                  <div className="flex justify-between items-center gap-2 mb-2 bg-slate-900 p-2.5 rounded-xl border border-slate-800">
-                    <span className="text-[10px] text-slate-400 font-bold">رمز الغرفة:</span>
+                <div className="bg-slate-950 p-4 rounded-2xl border border-purple-500/10 max-w-sm mx-auto mb-4">
+                  <div className="flex justify-between items-center gap-2 mb-2 bg-slate-900 p-2.5 rounded-xl border border-slate-850">
+                    <span className="text-[10px] text-slate-400 font-extrabold">رمز الغرفة:</span>
                     <span className="text-sm font-black text-amber-400 font-mono tracking-widest">{roomCode}</span>
                     <button 
                       onClick={() => {
                         navigator.clipboard.writeText(roomCode);
-                        alert("تم نسخ رمز الغرفة للمشاركه!");
+                        alert("تم نسخ رمز الغرفة! أرسله لأصدقائك.");
                       }}
-                      className="bg-slate-800 hover:bg-slate-700 text-slate-300 p-1.5 rounded-lg"
+                      className="bg-slate-800 hover:bg-slate-755 text-slate-300 p-1.5 rounded-lg"
                       title="نسخ الرمز"
                     >
                       <Copy size={14} />
                     </button>
                   </div>
                   <div className="text-[10px] text-slate-500">
-                    يمكن للمشاركين كتابة الرمز للربط واللعب معك فوراً!
+                    يقوم الباحثان بفتح التطبيق بجوالاتهم والضغط على "انضمام" وكتابة الرمز للربط!
                   </div>
                 </div>
 
                 {/* List of Connected Users */}
-                <div className="bg-slate-950/60 p-4 rounded-xl text-right mb-6 border border-slate-900">
-                  <span className="text-xs text-purple-400 font-bold block mb-2">اللاعبون المتصلون:</span>
+                <div className="bg-slate-950/60 p-4 rounded-2xl text-right mb-6 border border-slate-900">
+                  <span className="text-xs text-purple-400 font-black block mb-2">قائمة اللاعبين حالياً:</span>
                   <div className="flex flex-col gap-2">
-                    <div className="flex items-center gap-2 bg-purple-950/20 px-3 py-2 rounded-lg text-xs border border-purple-500/20">
+                    <div className="flex items-center gap-2 bg-purple-950/20 px-3 py-2 rounded-xl text-xs border border-purple-500/20">
                       <span className="text-purple-400">🎭</span>
-                      <span className="font-bold text-slate-100">{playerName} (أنت - المُخبئ)</span>
+                      <span className="font-black text-slate-100">{playerName} (أنت - المُخبئ)</span>
                     </div>
 
                     {connectedPlayers.map((player, idx) => (
-                      <div key={idx} className="flex items-center gap-2 bg-slate-900 px-3 py-2 rounded-lg text-xs border border-slate-800">
+                      <div key={idx} className="flex items-center gap-2 bg-slate-900 px-3 py-2 rounded-xl text-xs border border-slate-850">
                         <span>🔍</span>
-                        <span className="font-bold text-slate-200">{player.name}</span>
-                        <span className="text-[9px] bg-slate-800 px-1.5 py-0.5 rounded text-slate-400 mr-auto">
+                        <span className="font-black text-slate-200">{player.name}</span>
+                        <span className="text-[9px] bg-slate-800 px-2 py-0.5 rounded text-slate-400 mr-auto">
                           {player.role === 'seeker1' ? 'الباحث 1' : player.role === 'seeker2' ? 'الباحث 2' : 'متفرج'}
                         </span>
                       </div>
                     ))}
 
                     {connectedPlayers.length === 0 && (
-                      <div className="text-center text-slate-500 py-3 text-xs">
-                        بانتظار انضمام لاعبين اثنين... ⌛
+                      <div className="text-center text-slate-500 py-3 text-xs font-bold">
+                        بانتظار ربط الهواتف الأخرى... ⌛
                       </div>
                     )}
                   </div>
@@ -1688,21 +1601,21 @@ export default function App() {
                 <button 
                   disabled={connectedPlayers.length < 2}
                   onClick={startGame}
-                  className={`w-full py-3 rounded-2xl font-black text-sm transition-all ${
+                  className={`w-full py-3.5 rounded-2xl font-black text-xs transition-all ${
                     connectedPlayers.length >= 2 
                       ? 'glow-btn-primary' 
-                      : 'bg-slate-900 border border-slate-800 text-slate-600 cursor-not-allowed'
+                      : 'bg-slate-900 border border-slate-850 text-slate-600 cursor-not-allowed'
                   }`}
                 >
-                  {connectedPlayers.length >= 2 ? 'ابدأ اللعب الآن! 🏁' : 'بانتظار دخول لاعبين اثنين للبدء'}
+                  {connectedPlayers.length >= 2 ? 'ابدأ تحدي البحث والتصوير! 🏁' : 'بانتظار دخول لاعبين اثنين لبدء التحدي'}
                 </button>
               </div>
             ) : (
               <div className="text-center py-6">
                 <Users size={36} className="text-cyan-400 mb-2 mx-auto animate-bounce" />
-                <h3 className="text-base font-extrabold text-white mb-2">تم الربط بنجاح! بانتظار البدء...</h3>
+                <h3 className="text-base font-extrabold text-white mb-2">تم الاتصال! بانتظار المُخبئ...</h3>
                 <p className="text-xs text-slate-400 max-w-xs mx-auto leading-relaxed">
-                  أنت متصل الآن بغرفة المُخبئ ({gameState.hiderName || 'حمد'}). بمجرد ضغطه على زر البدء، سيبدأ التحدي والتسابق فوراً!
+                  أنت متصل بالكامل بغرفة المُخبئ ({gameState.hiderName || 'حمد'}). بمجرد ضغطه على زر البدء، سيبدأ التحدي والتسابق فوراً!
                 </p>
               </div>
             )}
@@ -1723,10 +1636,10 @@ export default function App() {
             {/* If I am Seeker 2 */}
             {playerRole === 'seeker2' && <SeekerPanel seekerRole="seeker2" />}
             
-            {/* If I am a Spectator (joined after room is full) */}
+            {/* If I am a Spectator */}
             {playerRole === 'spectator' && (
               <div className="glass-card p-6 border border-slate-800 text-center py-12">
-                <h3 className="text-base font-bold text-slate-200">أنت متفرج الآن 👀</h3>
+                <h3 className="text-base font-bold text-slate-200">وضع المتفرج 👀</h3>
                 <p className="text-xs text-slate-500 mt-1">
                   اللعبة ممتلئة باللاعبين الثلاثة. يمكنك مرافقتهم ومتابعة النتائج في لوحة الصدارة أعلاه!
                 </p>
@@ -1737,33 +1650,33 @@ export default function App() {
 
         {/* Game over celebration screen */}
         {gameState.status === 'game_over' && (
-          <section className="glass-card p-8 border border-amber-500/30 text-center my-auto">
+          <section className="glass-card p-8 border border-amber-500/20 text-center my-auto shadow-2xl">
             <Crown size={56} className="text-amber-400 mb-3 mx-auto animate-bounce" />
             <h2 className="text-2xl font-black text-white mb-1">توج البطل الفائز! 👑</h2>
             
-            <div className="bg-slate-950 p-4 rounded-xl border border-slate-900 my-4">
-              <span className="text-xs text-slate-400 block mb-1">صاحب المركز الأول:</span>
+            <div className="bg-slate-950 p-4 rounded-2xl border border-slate-900 my-4 max-w-xs mx-auto">
+              <span className="text-[10px] text-slate-500 block mb-1">صاحب المركز الأول:</span>
               <span className="text-xl font-black text-amber-400">🌟 {gameState.winner} 🌟</span>
             </div>
 
             {isHost ? (
-              <div className="flex gap-2">
+              <div className="flex gap-2 max-w-xs mx-auto">
                 <button 
                   onClick={resetGame}
-                  className="flex-1 glow-btn-primary py-2.5 rounded-xl text-xs font-bold"
+                  className="flex-1 glow-btn-primary py-2.5 rounded-xl text-xs font-black"
                 >
                   بدء لعبة جديدة 🔄
                 </button>
                 <button 
                   onClick={exitToMain}
-                  className="bg-slate-900 border border-slate-800 text-white px-4 py-2.5 rounded-xl text-xs font-bold"
+                  className="bg-slate-900 border border-slate-800 text-white px-4 py-2.5 rounded-xl text-xs font-black"
                 >
                   الرئيسية
                 </button>
               </div>
             ) : (
-              <p className="text-xs text-slate-400 mt-2">
-                انتظر قيام المُخبئ ({gameState.hiderName}) بإعادة تشغيل اللعبة لمواصلة التحديات...
+              <p className="text-xs text-slate-400 mt-2 font-bold">
+                بانتظار قيام المُخبئ ({gameState.hiderName}) بإعادة تشغيل اللعبة لمواصلة التحديات الممتعة...
               </p>
             )}
           </section>
